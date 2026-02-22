@@ -1,0 +1,23 @@
+@startuml iso_schema
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.0.1/C4_Container.puml
+LAYOUT_TOP_DOWN()
+
+title C2: Вариант изоляции данных — Schema-per-tenant (базовый)
+
+System_Boundary(saas_platform, "AgroTech SaaS (вариант A — schema-per-tenant)") {
+
+    Container(public_api, "Public API Gateway", "Kong/Nginx", "")
+    Container(auth_service, "Identity Provider", "Keycloak", "OIDC/OAuth2")
+
+    Container(core_api, "Core API (Multitenant)", "Java/Go", "Определяет tenant из токена и устанавливает search_path")
+
+    ContainerDb(shared_db, "Shared SaaS DB", "PostgreSQL", "Одна БД, схемы: tenant_001.*, tenant_002.*")
+
+}
+
+Rel(public_api, auth_service, "Проверка токена")
+Rel(public_api, core_api, "Проксирование")
+
+Rel(core_api, shared_db, "SQL (SET search_path = tenant_schema)")
+
+@enduml

@@ -1,0 +1,56 @@
+@startuml saas_integration_example_c2
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.0.1/C4_Container.puml
+LAYOUT_TOP_DOWN()
+
+title C2: Пример интеграции — AgroTech X как тенант SaaS (Edge-first)
+
+Person(agro_admin, "Администратор AgroTech X", "Управляет подпиской и пользователями")
+Person(agro_operator, "Оператор AgroTech X", "Работает с мониторингом и алертами")
+
+System_Ext(agro_erp, "ERP AgroTech X", "Интеграция через REST API")
+System_Ext(payment_gateway, "Платежные системы РФ", "ЮKassa / Тинькофф")
+
+System_Boundary(saas_platform, "AgroTech SaaS") {
+
+    Container(public_api, "Public API Gateway", "Kong/Nginx", "REST + Webhooks")
+    Container(web_portal, "Self-Service Portal", "SPA", "Кабинет клиента")
+    Container(auth_service, "Identity Provider", "Keycloak", "OIDC/OAuth2")
+
+    Container(core_api, "Core API (Multitenant)", "Java/Go", "Monitoring + Device + Inventory")
+    Container(billing_service, "Billing Service", "Service", "Подписки и счета")
+    Container(metering_service, "Usage Metering", "Stream", "Сбор usage")
+
+    ContainerDb(saas_db, "SaaS DB", "PostgreSQL", "schema: agro_tech_x")
+    ContainerDb(billing_db, "Billing DB", "PostgreSQL", "Финансовые операции")
+}
+
+System_Boundary(agro_farms, "Фермы AgroTech X") {
+
+    Container(agent1, "Farm Agent #1", "Edge service", "Видео, события, буфер, sync")
+    Container(agent2, "Farm Agent #2", "Edge service", "Видео, события, буфер, sync")
+    Container(agentN, "Farm Agent #N", "Edge service", "...")
+}
+
+Rel(agro_admin, web_portal, "Управление аккаунтом", "HTTPS")
+Rel(agro_operator, web_portal, "Работа с системой", "HTTPS")
+
+Rel(agro_erp, public_api, "REST API", "HTTPS")
+
+Rel(agent1, public_api, "События/состояния", "mTLS HTTPS")
+Rel(agent2, public_api, "События/состояния", "mTLS HTTPS")
+Rel(agentN, public_api, "События/состояния", "mTLS HTTPS")
+
+Rel(public_api, auth_service, "Проверка токена")
+Rel(public_api, core_api, "Проксирование")
+
+Rel(core_api, saas_db, "SQL (schema agro_tech_x)")
+Rel(core_api, metering_service, "Публикация usage")
+
+Rel(web_portal, billing_service, "Оплата/управление тарифом")
+Rel(billing_service, payment_gateway, "Проведение платежа")
+Rel(billing_service, billing_db, "SQL")
+Rel(billing_service, metering_service, "Получение usage")
+
+Rel(metering_service, saas_db, "Агрегация")
+
+@enduml

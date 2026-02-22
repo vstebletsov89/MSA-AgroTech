@@ -1,0 +1,28 @@
+@startuml saas_c1
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.0.1/C4_Context.puml
+LAYOUT_TOP_DOWN()
+title C1: SaaS-платформа мониторинга ферм (To-Be)
+
+Person(CustomerAdmin, "Администратор клиента", "Управляет подпиской и пользователями")
+Person(CustomerOperator, "Оператор клиента", "Работает с мониторингом и алертами")
+Person(AgroTechOps, "SaaS Ops", "Эксплуатация платформы")
+
+System_Boundary(SaaS, "AgroTech SaaS") {
+  System(SaaSCore, "AgroTech SaaS Platform", "Мультитенантная платформа мониторинга (Portal + API)")
+}
+
+System_Ext(CustomerERP, "ERP Клиента", "Интеграция через REST API")
+System_Ext(PaymentPSP, "Платёжные системы РФ", "ЮKassa / Тинькофф")
+System_Boundary(Edge, "Инфраструктура клиента (фермы)") {
+  System(FarmEdge, "Farm Edge Agents", "Локальная аналитика, буферизация, отправка событий")
+}
+
+Rel(CustomerAdmin, SaaSCore, "Self-service через портал", "HTTPS")
+Rel(CustomerOperator, SaaSCore, "UI и алерты через портал", "HTTPS")
+Rel(CustomerERP, SaaSCore, "REST API", "HTTPS")
+Rel(SaaSCore, CustomerERP, "Webhooks (опционально)", "HTTPS")
+Rel(SaaSCore, PaymentPSP, "Оплата/подписки", "HTTPS")
+Rel(FarmEdge, SaaSCore, "События/состояния", "mTLS HTTPS")
+Rel(AgroTechOps, SaaSCore, "Наблюдаемость/поддержка", "SSO/VPN")
+
+@enduml

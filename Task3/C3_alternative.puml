@@ -1,0 +1,31 @@
+@startuml c3_alt
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.0.1/C4_Component.puml
+LAYOUT_TOP_DOWN()
+
+title C3: Компонентная диаграмма — Cloud Core Service (Альтернативное решение)
+
+Container_Boundary(cloud_core, "Cloud Core Service (Central)") {
+    Component(rest_controller, "REST Controller", "API", "Внешний API (UI/Mobile/интеграции)")
+    Component(stream_listener, "Event Listener", "Kafka/Rabbit consumer", "Чтение событий/телеметрии от ферм")
+    Component(video_hub, "Video Hub", "RTSP proxy/media", "Приём RTSP потоков с ферм (RTSP over WAN)")
+    Component(inference_cluster, "Inference Cluster", "GPU runtime", "Запуск модели партнёра в центре")
+    Component(analytics_engine, "Analytics Engine", "Service", "Корреляция/правила, формирование инцидентов")
+    Component(notification_service, "Notification Service", "Service", "Рассылка PUSH/Email/SMS")
+    Component(repo, "Repository", "JPA/Hibernate", "Доступ к данным/состояниям")
+}
+
+ContainerDb(main_db, "Global DB", "PostgreSQL/TimescaleDB", "События/состояния/история")
+ContainerDb(event_bus, "Event Bus", "Kafka/RabbitMQ", "Шина событий")
+
+Rel(stream_listener, event_bus, "Потребляет")
+Rel(stream_listener, analytics_engine, "Передает данные")
+Rel(video_hub, inference_cluster, "Передает потоки/кадры")
+Rel(inference_cluster, analytics_engine, "Передает детекции")
+Rel(rest_controller, analytics_engine, "Использует")
+Rel(analytics_engine, repo, "Сохраняет состояние")
+Rel(analytics_engine, notification_service, "Запускает тревогу")
+Rel(notification_service, repo, "Логирует уведомление")
+Rel(repo, main_db, "SQL")
+Rel(analytics_engine, event_bus, "Публикует события")
+
+@enduml

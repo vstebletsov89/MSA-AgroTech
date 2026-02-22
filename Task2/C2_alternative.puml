@@ -1,0 +1,67 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+LAYOUT_TOP_DOWN()
+title MVP диаграмма вариант B (альтернативный): Центральная платформа в Облаке (C2)
+
+Person(OperatorCC, "Оператор ЦК", "Получает алерты, управляет настройками")
+Person(LocalDuty, "Дежурный на ферме", "Оповещения ограничены при потере связи")
+Person(Vet, "Ветеринар", "История/отчёты")
+
+System_Ext(ERP, "ERP/1C (существующая)", "Учёт запасов/закупок/складов")
+System_Ext(SMS, "SMS/Голосовой шлюз", "Оповещения")
+System_Ext(PushEmail, "Push/Email provider", "Уведомления")
+
+System_Boundary(Central, "Центральная платформа") {
+  Container(APIgw, "API Gateway", "Kong/NGINX/Envoy", "Вход, routing, аудит")
+  Container(IAM, "Auth Service", "Keycloak/Okta", "OIDC/OAuth2, роли (RBAC)")
+  Container(Web, "Web UI", "SPA", "Панель оператора/ветврача")
+  Container(Mobile, "Mobile App", "iOS/Android", "Уведомления")
+
+  Container(VideoHub, "Video Hub", "RTSP proxy / Media server", "Приём RTSP потоков с ферм, ретрансляция/транскодирование")
+  Container(MonitoringC, "Monitoring Service", "GPU analytics + rules", "Инференс/детекция в центре, события/состояния")
+  Container(DeviceControlC, "Device Control Service", "REST/gRPC", "Конфигурации и управление устройствами/политиками")
+  Container(InventoryHealthC, "Inventory & Health Service", "Domain service", "Поголовье/болезни/корм, интеграция с ERP")
+  Container(NotificationC, "Notification Service", "Async workers", "Доставка алертов, escalation")
+
+  ContainerDb(DB, "Core DB", "PostgreSQL/TimescaleDB", "События/состояния/учёт")
+  ContainerDb(ObjectStore, "Media Storage", "S3/MinIO", "Клипы/архив")
+  Container(MsgBus, "Message Bus", "RabbitMQ/Kafka", "События/стриминг")
+}
+
+System_Boundary(Edge, "Ферма") {
+  Container(EdgeAgentLite, "Lite Agent", "Go", "Регистрация/health-check, ретрансляция потоков, минимальный буфер")
+  Container(VideoIngest, "Camera Ingest", "RTSP/ONVIF", "Подключение камер, формирование потоков")
+  ContainerDb(EdgeDB, "Local Buffer (minimal)", "SQLite", "Буфер телеметрии при офлайне")
+  Container(DeviceAdapters, "Device Adapters", "Modbus/OPC UA/REST", "Драйверы производителей устройств")
+  Container(DeviceControlEdge, "Device Control (Edge)", "Domain module", "Локальные команды устройствам (работает офлайн)")
+  Container(NotificationEdge, "Local Notification", "SMS/Local UI", "Оповещение дежурного (ограниченно)")
+}
+
+Rel(OperatorCC, Web, "Работа", "HTTPS")
+Rel(Vet, Web, "История/отчёты", "HTTPS")
+Rel(Web, APIgw, "API", "HTTPS")
+Rel(Mobile, APIgw, "API", "HTTPS")
+Rel(APIgw, IAM, "OIDC/OAuth2", "HTTPS")
+
+Rel(VideoIngest, VideoHub, "RTSP по сети между фермой и центром (потоки в центр)", "RTSP/TCP")
+Rel(VideoHub, MonitoringC, "Потоки/кадры", "RTSP/WebRTC")
+Rel(MonitoringC, DB, "События/состояния", "SQL")
+Rel(MonitoringC, ObjectStore, "Клипы/архив", "S3")
+Rel(MonitoringC, MsgBus, "Публикует события", "AMQP/Stream")
+
+Rel(DeviceControlC, DB, "Конфигурации (shared)", "SQL")
+Rel(InventoryHealthC, DB, "Учёт/прогноз", "SQL")
+Rel(NotificationC, MsgBus, "Подписка", "AMQP/Stream")
+Rel(NotificationC, PushEmail, "Push/Email", "HTTPS")
+Rel(NotificationC, SMS, "SMS/голос", "HTTPS")
+Rel(InventoryHealthC, ERP, "Синхронизация запасов", "REST/Files")
+
+Rel(DeviceControlEdge, DeviceAdapters, "Команды/статусы", "Modbus/OPC UA/REST")
+Rel(EdgeAgentLite, EdgeDB, "Буфер", "SQL")
+Rel(EdgeAgentLite, DeviceControlC, "Команды/конфиги (если online)", "HTTPS")
+Rel(EdgeAgentLite, MonitoringC, "Телеметрия/статусы", "HTTPS")
+Rel(EdgeAgentLite, VideoHub, "Управление ретрансляцией (опц.)", "HTTPS")
+Rel(NotificationEdge, SMS, "Офлайн SMS/голос", "GSM/LTE")
+Rel(LocalDuty, NotificationEdge, "Получает алерты", "")
+
+@enduml

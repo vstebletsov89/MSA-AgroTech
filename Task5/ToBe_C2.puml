@@ -1,0 +1,46 @@
+@startuml c2_saas
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.0.1/C4_Container.puml
+LAYOUT_TOP_DOWN()
+
+title C2: AgroTech SaaS Platform (To‑Be)
+
+Person(client_admin, "Администратор клиента", "Управляет подпиской и пользователями")
+Person(client_operator, "Оператор клиента", "Работает с мониторингом и алертами")
+
+System_Ext(payment_gateway, "Платежные системы РФ", "ЮKassa / CloudPayments / Тинькофф")
+System_Ext(client_erp, "ERP Клиента", "Внешняя система")
+System_Ext(edge_agents, "Farm Edge Agents", "Агенты на фермах клиента")
+
+System_Boundary(saas_platform, "AgroTech SaaS") {
+    
+    Container(public_api, "Public API Gateway", "Kong/Nginx", "Точка входа (REST, Webhooks)")
+    Container(web_portal, "Self-Service Portal", "SPA", "Кабинет клиента")
+    Container(auth_service, "Identity Provider", "Keycloak", "OIDC/OAuth2, роли, tenant context")
+    
+    Container(core_api, "Core API (Multitenant)", "Java/Go", "Monitoring + Device + Inventory контексты")
+    Container(billing_service, "Billing Service", "Service", "Тарификация, подписки, счета")
+    Container(metering_service, "Usage Metering", "Stream", "Сбор метрик использования")
+    
+    ContainerDb(saas_db, "SaaS DB", "PostgreSQL", "Multitenant (schema-per-tenant)")
+    ContainerDb(billing_db, "Billing DB", "PostgreSQL", "Финансовые операции")
+}
+
+Rel(client_admin, web_portal, "Управляет аккаунтом", "HTTPS")
+Rel(client_operator, web_portal, "Работает с системой", "HTTPS")
+Rel(client_erp, public_api, "REST API", "HTTPS")
+
+Rel(edge_agents, public_api, "События/состояния", "mTLS HTTPS")
+
+Rel(public_api, auth_service, "Проверка токена")
+Rel(public_api, core_api, "Проксирование запроса")
+
+Rel(web_portal, billing_service, "Оплата/управление тарифом")
+Rel(billing_service, payment_gateway, "Проведение платежа")
+Rel(billing_service, billing_db, "Сохранение транзакций")
+Rel(billing_service, metering_service, "Получение usage")
+
+Rel(core_api, saas_db, "SQL (tenant schema)")
+Rel(core_api, metering_service, "Публикация usage")
+Rel(metering_service, saas_db, "Агрегация данных")
+
+@enduml

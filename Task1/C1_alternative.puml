@@ -1,0 +1,59 @@
+@startuml C1_Alternative_Cloud_Centric
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+Person(ops_hq, "Оператор ЦК", "Следит за фермами")
+Person(oncall_farm, "Дежурный на ферме", "Реагирует на инциденты")
+
+System_Ext(portal, "Веб‑портал", "Управление хозяйством")
+System_Ext(erp, "ERP (1С:Агро)", "Склад/учёт")
+System_Ext(bi, "BI (Power BI)", "Отчёты")
+System_Ext(kafka, "Kafka", "Шина данных")
+System_Ext(datalake, "Data Lake (MinIO)", "Сырые данные")
+System_Ext(dwh, "DWH (ClickHouse)", "Витрины")
+
+System_Boundary(alt, "Альтернатива: облако‑центричная аналитика") {
+
+  System_Boundary(core, "Центральная система") {
+    System(core_platform, "Центральная платформа мониторинга", "API + управление")
+    System(cloud_vision, "Центральная видеоаналитика", "GPU‑кластер, инференс")
+    System(alerting, "Сервис оповещений", "Уведомления")
+    System(iam, "Система управления идентификацией и доступом", "OAuth2")
+  }
+
+  System_Boundary(farm, "Ферма") {
+    System(farm_gateway, "Шлюз фермы", "Проксирование потоков/телеметрии")
+    System_Ext(cameras, "Видеокамеры", "RTSP")
+    System_Ext(feeders, "Кормушки/поилки", "Modbus/OPC UA/REST")
+    System_Ext(water, "Фильтрация воды", "Датчики")
+    System_Ext(ethernet, "Связь", "Ethernet/LTE/5G/Wi‑Fi (нестабильный)")
+  }
+}
+
+Rel(ops_hq, portal, "Работает", "HTTPS")
+Rel(portal, core_platform, "Управление/инциденты", "HTTPS")
+Rel(core_platform, iam, "", "OAuth2")
+Rel(core_platform, alerting, "Создаёт уведомления", "Async")
+
+Rel(farm_gateway, cameras, "Получает потоки", "RTSP")
+Rel(farm_gateway, feeders, "Управление", "Industrial protocols")
+Rel(farm_gateway, water, "Телеметрия", "Industrial protocols")
+
+Rel(farm_gateway, cloud_vision, "Передаёт видеопотоки", "RTSP по сети")
+Rel(cloud_vision, core_platform, "Инциденты/метрики", "Async")
+Rel(core_platform, kafka, "Публикует события", "Kafka")
+Rel(kafka, datalake, "Сырые данные", "Kafka Connect + S3")
+Rel(kafka, dwh, "ETL", "ETL")
+Rel(dwh, bi, "Отчёты", "ODBC")
+Rel(core_platform, erp, "Остатки кормов/закупки", "REST/ETL")
+
+Rel(oncall_farm, alerting, "Получает уведомления", "SMS/Push")
+
+note right of cloud_vision
+  + проще эксплуатация модели (одна точка)
+  + централизованные GPU
+  - требует стабильной/широкой полосы
+  - тяжело обеспечить миллисекундную реакцию и offline
+  - риск не уложиться в 5 секунд при деградации связи
+end note
+
+@enduml

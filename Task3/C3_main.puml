@@ -1,0 +1,32 @@
+@startuml c3_main
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.0.1/C4_Component.puml
+LAYOUT_TOP_DOWN()
+
+title C3: Компонентная диаграмма — Farm Core Service (Основное решение, Edge-first)
+
+Container_Boundary(farm_core, "Farm Core Service (Edge)") {
+    Component(api_handler, "API Handler", "HTTP/gRPC", "Точка входа (локально/из центра), health-check, управление")
+    Component(video_adapter, "Video Adapter", "ONVIF/RTSP", "Подключение камер, получение кадров/клипов")
+    Component(inference_runner, "Inference Runner", "GPU/CPU runtime", "Запуск модели партнёра, выдача детекций")
+    Component(alert_manager, "Alert Manager", "Service", "Корреляция/правила, генерация тревог ≤5 сек")
+    Component(device_gateway, "Device Gateway", "Modbus/OPC UA/REST", "Команды кормушкам/поилкам/фильтрации")
+    Component(sync_client, "Sync Client", "mTLS gRPC/HTTPS", "Офлайн-буфер и синхронизация событий ≤10 мин")
+    Component(repo, "Repository", "SQL", "Состояния, офлайн-очередь, кэш конфигов")
+    Component(event_publisher, "Event Publisher", "AMQP/MQTT", "Публикация локальных событий/алертов")
+}
+
+ContainerDb(local_db, "Local DB", "PostgreSQL/SQLite", "Состояния + офлайн-буфер")
+ContainerDb(local_bus, "Local Broker", "MQTT/NATS", "Локальная шина событий")
+
+Rel(api_handler, video_adapter, "Использует")
+Rel(video_adapter, inference_runner, "Передает кадры/поток")
+Rel(inference_runner, alert_manager, "Передает детекции")
+Rel(api_handler, device_gateway, "Отправляет команды")
+Rel(alert_manager, event_publisher, "Публикует тревогу/событие")
+Rel(alert_manager, repo, "Читает/пишет состояния")
+Rel(sync_client, repo, "Читает офлайн-очередь")
+Rel(sync_client, event_publisher, "Отправляет события в шину")
+Rel(event_publisher, local_bus, "MQTT/NATS")
+Rel(repo, local_db, "SQL")
+
+@enduml
