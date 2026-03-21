@@ -1,0 +1,67 @@
+@startuml c4_code
+title C4: Диаграмма кода (AlertManager)
+
+class AlertManager {
+    - repo: Repository
+    - publisher: EventPublisher
+    + ProcessDetection(detection: Detection): void
+    + ProcessTelemetry(t: Telemetry): void
+    + CreateAlert(severity: string, msg: string): Alert
+    - Correlate(events: list): bool
+    - CheckThresholds(t: Telemetry): bool
+}
+
+interface Repository {
+    + SaveAlert(alert: Alert): error
+    + SaveState(key: string, value: any): error
+    + GetPolicy(version: string): Policy
+    + GetThresholds(sensorId: string): ThresholdConfig
+}
+
+interface EventPublisher {
+    + Publish(topic: string, msg: Message): error
+}
+
+class LocalRepo {
+    - db: *sql.DB
+    + SaveAlert(alert: Alert): error
+    + SaveState(key: string, value: any): error
+    + GetPolicy(version: string): Policy
+    + GetThresholds(sensorId: string): ThresholdConfig
+}
+
+class BusPublisher {
+    - client: BrokerClient
+    + Publish(topic: string, msg: Message): error
+}
+
+class Alert {
+    + ID: uuid
+    + Timestamp: time
+    + Severity: string
+    + Message: string
+    + FarmID: string
+    + Type: string
+}
+
+class Detection {
+    + CameraID: string
+    + Type: string
+    + Confidence: float
+    + Timestamp: time
+}
+
+class Telemetry {
+    + DeviceID: string
+    + Metric: string
+    + Value: float
+    + Timestamp: time
+}
+
+AlertManager --> Repository
+AlertManager --> EventPublisher
+LocalRepo ..|> Repository
+BusPublisher ..|> EventPublisher
+AlertManager ..> Alert : создает
+
+@enduml

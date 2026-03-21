@@ -1,0 +1,85 @@
+@startuml C1_Main_Livestock_MVP
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+Person(ops_hq, "Оператор ЦК", "Следит за фермами, подтверждает инциденты")
+Person(oncall_farm, "Дежурный на ферме", "Получает локальные оповещения при проблемах со связью")
+Person(vet, "Ветеринар", "Анализ состояния животных и назначение действий")
+
+System_Ext(erp, "ERP (1С:Агро)", "Склад/закупки/учёт")
+System_Ext(bi, "BI (Power BI)", "Отчёты")
+System_Ext(kafka, "Kafka (шина данных)", "Стриминг событий")
+System_Ext(tsdb, "TimescaleDB (TSDB)", "Временные ряды")
+System_Ext(datalake, "Data Lake (MinIO)", "Сырые данные")
+System_Ext(dwh, "DWH (ClickHouse)", "Структурированные данные")
+System_Ext(portal, "Веб‑портал", "Управление хозяйством")
+System_Ext(mobile, "Мобильное приложение", "Полевые работы")
+
+System_Boundary(agrotech_mvp, "MVP: Мониторинг и автоматизация свиноводства") {
+
+  System_Boundary(core, "Центральная система (ЦОД / облако компании)") {
+    System(core_platform, "Центральная платформа мониторинга", "API + управление + аналитика")
+    System(iam, "Система управления идентификацией и доступом", "OIDC/OAuth2, RBAC/ABAC")
+    System(alerting, "Сервис оповещений", "SLA 5 сек до оповещения")
+    System(metrics, "Сервис метрик", "Базовые + пользовательские метрики")
+    System(device_registry, "Реестр устройств", "Камеры/кормушки/поилки/датчики")
+    System(sync_hub, "Хаб синхронизации", "Store&Forward, доп. задержка ≤ 10 минут")
+  }
+
+  System_Boundary(farm, "Ферма: локальный контур (edge)") {
+    System(farm_agent, "Агент фермы", "Единая точка интеграции устройств и локальных правил")
+    System(edge_vision, "Edge видеоаналитика", "Инференс модели партнёров (GPU/ускорители)")
+    System(local_events, "Локальное хранилище событий", "Буферизация при offline")
+    System(local_alerts, "Локальные оповещения", "Сирена/SMS/мессенджер/радиоканал")
+
+    System_Ext(cameras, "Видеокамеры разных производителей", "RTSP, ночная съёмка")
+    System_Ext(feeders, "Кормушки/поилки разных производителей", "Modbus/OPC UA/REST")
+    System_Ext(water, "Системы фильтрации воды", "Датчики состояния/аварии")
+
+    System_Ext(ethernet, "Каналы связи", "LTE/5G + Ethernet + резерв (радиомост/LoRaWAN)")
+  }
+}
+
+Rel(ops_hq, portal, "Работает", "HTTPS")
+Rel(vet, portal, "Просматривает состояние/историю", "HTTPS")
+Rel(oncall_farm, local_alerts, "Получает уведомления", "SMS/локальные каналы")
+
+Rel(portal, core_platform, "Управление фермами/инцидентами, отчёты", "HTTPS")
+Rel(mobile, core_platform, "Просмотр/подтверждение инцидентов", "HTTPS")
+Rel(core_platform, iam, "Аутентификация/авторизация", "OIDC/OAuth2")
+Rel(core_platform, alerting, "Создаёт уведомления", "Async")
+Rel(core_platform, metrics, "Экспорт метрик", "Prometheus")
+Rel(core_platform, device_registry, "Управление парком устройств", "HTTPS")
+Rel(core_platform, sync_hub, "Принимает синхронизируемые события", "gRPC/HTTPS")
+
+Rel(farm_agent, cameras, "Получает видеопотоки", "RTSP")
+Rel(farm_agent, feeders, "Управляет и читает телеметрию", "Modbus/OPC UA/REST")
+Rel(farm_agent, water, "Читает телеметрию/события", "Modbus/OPC UA")
+
+Rel(farm_agent, edge_vision, "Передаёт кадры/фрагменты, получает события", "gRPC")
+Rel(edge_vision, local_events, "Пишет события распознавания", "Local")
+Rel(farm_agent, local_events, "Пишет телеметрию/события устройств", "Local")
+Rel(local_events, sync_hub, "Синхронизация батчами (≤10 мин)", "")
+Rel(farm_agent, local_alerts, "Локальные правила и оповещения", "Local")
+
+Rel(sync_hub, kafka, "Публикует события животноводства", "Kafka")
+Rel(sync_hub, tsdb, "Пишет временные ряды", "SQL")
+Rel(kafka, datalake, "Сырые события/медиа", "Kafka Connect + S3")
+Rel(kafka, dwh, "ETL для витрин", "ETL")
+Rel(dwh, bi, "Данные для отчётов", "ODBC")
+Rel(sync_hub, erp, "Склад/остатки кормов, закупки", "REST/ETL")
+
+AddRelTag("offline", $lineColor="gray", $textColor="gray")
+
+note right of edge_vision
+  Реакция видеоаналитики: миллисекунды (локально).
+  Оповещение: ≤ 5 секунд.
+  Ошибки (тень != животное) допустимы для MVP.
+end note
+
+note bottom of farm_agent
+  Устойчивость связи: при отсутствии интернета
+  продолжает работать локально,
+  буферизирует события и синхронизируется после восстановления.
+end note
+
+@enduml

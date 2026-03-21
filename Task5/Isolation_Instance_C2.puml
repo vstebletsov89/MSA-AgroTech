@@ -1,0 +1,42 @@
+@startuml iso_instance
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.0.1/C4_Container.puml
+LAYOUT_TOP_DOWN()
+
+title C2: Вариант изоляции данных — Instance-per-tenant (Premium tier)
+
+
+System_Boundary(control_plane, "Control Plane (общая управляющая плоскость)") {
+
+    Container(web_portal, "Self-Service Portal", "SPA", "Единая точка управления клиентами")
+    Container(billing_service, "Billing Service", "Service", "Подписки и счета")
+    Container(auth_service, "Identity Provider", "Keycloak", "SSO/OAuth2")
+
+    ContainerDb(control_db, "Control DB", "PostgreSQL", "Тенанты, планы, биллинг-метаданные")
+}
+
+
+System_Boundary(tenant1, "Tenant Instance — Клиент 001") {
+
+    Container(public_api_1, "Public API", "Gateway", "")
+    Container(core_api_1, "Core API", "Service", "Monitoring + Device + Inventory")
+    ContainerDb(db1, "Tenant DB", "PostgreSQL", "Данные клиента 001")
+}
+
+System_Boundary(tenant2, "Tenant Instance — Клиент 002") {
+
+    Container(public_api_2, "Public API", "Gateway", "")
+    Container(core_api_2, "Core API", "Service", "Monitoring + Device + Inventory")
+    ContainerDb(db2, "Tenant DB", "PostgreSQL", "Данные клиента 002")
+}
+
+
+Rel(web_portal, billing_service, "Управление подпиской")
+Rel(billing_service, control_db, "SQL")
+
+Rel(public_api_1, core_api_1, "Проксирование")
+Rel(core_api_1, db1, "SQL")
+
+Rel(public_api_2, core_api_2, "Проксирование")
+Rel(core_api_2, db2, "SQL")
+
+@enduml

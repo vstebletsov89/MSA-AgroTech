@@ -1,0 +1,88 @@
+@startuml c4_code_alt
+title C4: Диаграмма кода (AnalyticsEngine — Централизованная облачная архитектура)
+
+class AnalyticsEngine {
+    - repo: Repository
+    - notifier: NotificationService
+    - publisher: EventPublisher
+    + ProcessDetection(d: Detection): void
+    + ProcessEvent(e: Event): void
+    + CreateIncident(type: string, severity: string, msg: string): Incident
+    - Correlate(window: list): bool
+    - ApplyRules(input: any): RuleResult
+}
+
+interface Repository {
+    + SaveIncident(i: Incident): error
+    + SaveState(key: string, value: any): error
+    + GetRules(version: string): RuleSet
+    + QueryState(filter: string): State
+}
+
+interface NotificationService {
+    + SendAlert(a: Alert): error
+}
+
+interface EventPublisher {
+    + Publish(topic: string, msg: Message): error
+}
+
+class PostgresRepo {
+    - db: *DataSource
+    + SaveIncident(i: Incident): error
+    + SaveState(key: string, value: any): error
+    + GetRules(version: string): RuleSet
+    + QueryState(filter: string): State
+}
+
+class Notifier {
+    - channels: list
+    + SendAlert(a: Alert): error
+}
+
+class BusPublisher {
+    - producer: *Producer
+    + Publish(topic: string, msg: Message): error
+}
+
+class Detection {
+    + CameraID: string
+    + Type: string
+    + Confidence: float
+    + Timestamp: time
+}
+
+class Event {
+    + FarmID: string
+    + Type: string
+    + Payload: json
+    + Timestamp: time
+}
+
+class Incident {
+    + ID: uuid
+    + FarmID: string
+    + Type: string
+    + Severity: string
+    + Message: string
+    + Timestamp: time
+}
+
+class Alert {
+    + IncidentID: uuid
+    + Channel: string
+    + Severity: string
+    + Message: string
+    + Timestamp: time
+}
+
+AnalyticsEngine --> Repository
+AnalyticsEngine --> NotificationService
+AnalyticsEngine --> EventPublisher
+PostgresRepo ..|> Repository
+Notifier ..|> NotificationService
+BusPublisher ..|> EventPublisher
+AnalyticsEngine ..> Incident : создает
+AnalyticsEngine ..> Alert : формирует
+
+@enduml

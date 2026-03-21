@@ -1,0 +1,83 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+LAYOUT_TOP_DOWN()
+title MVP диаграмма вариант A (основной): Edge-first (C2)
+
+Person(OperatorCC, "Оператор ЦК", "Получает алерты, смотрит статусы, управляет настройками")
+Person(LocalDuty, "Дежурный на ферме", "Получает офлайн-уведомления и реагирует на месте")
+Person(Vet, "Ветеринар", "Просматривает историю и подтверждает инциденты/состояния")
+
+System_Ext(ERP, "ERP/1C (существующая)", "Учёт запасов/закупок/складов")
+System_Ext(SMS, "SMS/Голосовой шлюз", "Оповещения на месте при офлайне/инцидентах")
+System_Ext(PushEmail, "Push/Email provider", "Уведомления для ЦК")
+
+System_Boundary(Central, "Центральная платформа") {
+  Container(APIgw, "API Gateway", "Kong/NGINX/Envoy", "Единая точка входа, routing, rate-limit, аудит")
+  Container(IAM, "Auth Service", "Keycloak/Okta", "OIDC/OAuth2, роли (RBAC)")
+  Container(Web, "Web UI", "SPA", "Панель оператора/ветврача")
+  Container(Mobile, "Mobile App", "iOS/Android", "Уведомления/быстрые действия")
+
+  Container(MonitoringC, "Monitoring Service", "gRPC/HTTP", "Приём событий от ферм, хранение состояний, базовая аналитика")
+  Container(DeviceControlC, "Device Control Service", "REST/gRPC", "Конфигурации и управление устройствами/политиками для ферм")
+  Container(InventoryHealthC, "Inventory & Health Service", "Domain service", "Поголовье, болезни, расход/прогноз кормов, интеграция с ERP")
+  Container(NotificationC, "Notification Service", "Async workers", "Маршрутизация алертов, escalation, шаблоны")
+
+  ContainerDb(DB, "Core DB", "PostgreSQL/TimescaleDB", "События/состояния/учёт")
+  ContainerDb(ObjectStore, "Media Storage", "S3/MinIO", "Клипы/кадры по политике")
+  Container(MsgBus, "Message Bus", "RabbitMQ", "Внутренние события между контекстами")
+  Container(Metrics, "Metrics", "Prometheus + Grafana", "Метрики платформы и доменные метрики")
+}
+
+System_Boundary(Edge, "Ферма (Edge агент)") {
+  Container(EdgeAgent, "Farm Agent (Monitoring Edge)", "Go/Java", "Сбор с камер/датчиков, локальный инференс, офлайн-буфер, sync ≤10 мин")
+  Container(LocalBus, "Local Bus", "MQTT/NATS", "Локальные события (детекции, телеметрия)")
+  ContainerDb(EdgeDB, "Local Buffer/State", "SQLite/PostgreSQL", "Офлайн-очередь, кэш конфигов, состояния")
+  Container(VideoIngest, "Camera Ingest", "RTSP/ONVIF", "Подключение камер, получение потоков")
+  Container(Inference, "Inference Runtime", "GPU/CPU runtime", "Модель партнёра: детекция инцидентов/поведения")
+  Container(DeviceAdapters, "Device Adapters", "Modbus/OPC UA/REST", "Драйверы производителей устройств")
+  Container(DeviceControlEdge, "Device Control (Edge)", "Domain module", "Отправка команд устройствам, подтверждения")
+  Container(NotificationEdge, "Local Notification", "SMS/Local UI", "Оповещение дежурного при офлайне")
+}
+
+Rel(OperatorCC, Web, "Работа", "HTTPS")
+Rel(Vet, Web, "Отчёты/история", "HTTPS")
+Rel(Web, APIgw, "API", "HTTPS")
+Rel(Mobile, APIgw, "API", "HTTPS")
+Rel(APIgw, IAM, "OIDC/OAuth2", "HTTPS")
+
+Rel(APIgw, MonitoringC, "Read/Write", "REST/gRPC")
+Rel(APIgw, DeviceControlC, "CRUD конфигов/команд", "REST")
+Rel(APIgw, InventoryHealthC, "Read/Write", "REST")
+Rel(APIgw, NotificationC, "Read/Write", "REST")
+
+Rel(MonitoringC, DB, "События/состояния", "SQL")
+Rel(InventoryHealthC, DB, "Учёт/прогноз", "SQL")
+Rel(DeviceControlC, DB, "Конфигурации (shared)", "SQL")
+Rel(NotificationC, DB, "Шаблоны/история (опц.)", "SQL")
+
+Rel(MonitoringC, MsgBus, "Публикует доменные события", "AMQP")
+Rel(InventoryHealthC, MsgBus, "Подписка/публикация", "AMQP")
+Rel(NotificationC, MsgBus, "Подписка на алерты", "AMQP")
+
+Rel(NotificationC, PushEmail, "Push/Email", "HTTPS")
+Rel(InventoryHealthC, ERP, "Синхронизация запасов", "REST/Files")
+
+Rel(Metrics, APIgw, "Scrape", "HTTP")
+Rel(Metrics, MonitoringC, "Scrape", "HTTP")
+
+Rel(VideoIngest, Inference, "Видео", "RTSP")
+Rel(Inference, LocalBus, "События детекций", "MQTT/NATS")
+Rel(EdgeAgent, LocalBus, "Pub/Sub", "MQTT/NATS")
+Rel(EdgeAgent, EdgeDB, "Буфер/кэш", "SQL")
+Rel(DeviceAdapters, LocalBus, "Телеметрия", "MQTT/NATS")
+Rel(DeviceControlEdge, DeviceAdapters, "Команды/статусы", "Modbus/OPC UA/REST")
+Rel(EdgeAgent, DeviceControlEdge, "Оркестрация", "IPC/HTTP")
+Rel(NotificationEdge, SMS, "Офлайн SMS/голос", "GSM/LTE")
+Rel(EdgeAgent, NotificationEdge, "Локальные алерты", "IPC/HTTP")
+Rel(LocalDuty, NotificationEdge, "Получает алерты", "")
+
+Rel(EdgeAgent, MonitoringC, "Синхронизация событий (батчи), ≤10 мин", "mTLS gRPC/HTTPS")
+Rel(DeviceControlC, EdgeAgent, "Доставка конфигов (pull/push)", "HTTPS")
+Rel(EdgeAgent, ObjectStore, "Клипы/кадры по политике", "HTTPS/S3")
+
+@enduml
